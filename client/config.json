@@ -1,0 +1,7 @@
+{
+  "serverUrl": "http://localhost:3000",
+  "labId": 1,
+  "kioskMode": false,
+  "enableDevTools": false,
+  "heartbeatIntervalMs": 15000
+}

@@ -1,0 +1,18 @@
+{
+  "name": "ciber-control-server",
+  "version": "2.0.0",
+  "description": "Servidor central y WebSockets para control de laboratorios por MAC, auditoría y asistencia",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "seed": "node scripts/seed.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0",
+    "socket.io": "^4.8.1"
+  }
+}

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIBER 2.0 - Equipo Bloqueado</title>
+  
+  <!-- Tipografía Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="lockscreen.css">
+</head>
+<body>
+
+  <!-- Fondo de pantalla institucional con overlay -->
+  <div class="wallpaper-bg"></div>
+  <div class="wallpaper-overlay"></div>
+
+  <!-- Contenedor Kiosk -->
+  <div class="lockscreen-wrapper">
+    
+    <!-- Encabezado superior -->
+    <header class="lock-header">
+      <div class="institution-branding">
+        <div class="brand-badge-icon">🏛️</div>
+        <div>
+          <h2>CENTRO DE CÓMPUTO Y LABORATORIOS</h2>
+          <p class="brand-sub">Sistema de Gestión de Equipos de Laboratorio</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="connection-tag" id="connTag">
+          <span class="status-pulse"></span>
+          <span id="connTagLabel">En Línea</span>
+        </div>
+        <div class="digital-clock" id="clockTime">00:00:00</div>
+      </div>
+    </header>
+
+    <!-- Tarjeta Central de Desbloqueo -->
+    <main class="lock-center">
+      <div class="lock-card">
+        
+        <div class="lock-icon-container">
+          <div class="lock-icon-glow">🔒</div>
+        </div>
+
+        <h1 class="lock-title">Equipo Bloqueado</h1>
+        <p class="lock-subtitle">Introduce tu <strong>Número de Control</strong> de alumno para iniciar sesión y desbloquear la computadora.</p>
+
+        <form id="unlockForm" class="unlock-form" onsubmit="return false;">
+          <div class="input-group">
+            <input 
+              type="text" 
+              id="controlNumberInput" 
+              class="control-input" 
+              placeholder="Número de Control..." 
+              autocomplete="off" 
+              autofocus
+              maxlength="20"
+            />
+          </div>
+
+          <button type="submit" id="btnUnlock" class="btn-unlock">
+            <span>Iniciar Sesión y Desbloquear</span>
+            <span class="arrow-icon">&rarr;</span>
+          </button>
+        </form>
+
+        <div id="statusAlert" class="status-alert hidden"></div>
+
+        <div class="device-badge">
+          <span id="deviceMacLabel">Detectando MAC...</span> &middot;
+          <span id="deviceHostLabel">LAB-PC</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Pie de página con reglas e información -->
+    <footer class="lock-footer">
+      <div class="footer-note">
+        <span>⚠️ El tiempo de uso y actividad queda registrado para fines de auditoría académica. Al terminar tu práctica, haz clic en <strong>Cerrar Sesión</strong>.</span>
+      </div>
+      <div class="footer-controls">
+        <button id="btnAdminBypass" class="btn-ghost-admin" title="Acceso de Mantenimiento Técnico (Ctrl+Alt+A)">🛠️ Mantenimiento</button>
+        <button id="btnExitSimulated" class="btn-ghost-exit" title="Salir (Modo Prueba)">&times; Salir</button>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Modal de Desbloqueo de Emergencia para Administrador / Técnico -->
+  <div id="adminBypassModal" class="alert-modal hidden">
+    <div class="alert-modal-card">
+      <div class="alert-modal-header">
+        <span class="alert-icon">🔐</span>
+        <h3>Acceso de Mantenimiento de Laboratorio</h3>
+      </div>
+      <div class="alert-modal-body">
+        <p class="text-muted" style="font-size: 0.88rem; margin-bottom: 0.75rem;">Ingresa la contraseña de administrador para desbloqueo técnico del equipo.</p>
+        <input type="password" id="adminPasswordInput" class="control-input" placeholder="Contraseña de administrador..." style="font-size: 1rem; padding: 0.8rem;">
+        <div id="adminBypassFeedback" class="status-alert hidden" style="margin-top: 0.75rem;"></div>
+      </div>
+      <div class="alert-modal-footer" style="display: flex; gap: 0.75rem; justify-content: center;">
+        <button id="btnCancelAdminBypass" class="btn-ghost-exit" style="padding: 0.6rem 1.2rem; font-size: 0.85rem;">Cancelar</button>
+        <button id="btnSubmitAdminBypass" class="btn-alert-ok">Desbloquear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Alerta Enviada por Administrador -->
+  <div id="adminAlertModal" class="alert-modal hidden">
+    <div class="alert-modal-card">
+      <div class="alert-modal-header">
+        <span class="alert-icon">📢</span>
+        <h3>Mensaje del Administrador de Laboratorios</h3>
+      </div>
+      <div class="alert-modal-body" id="adminAlertText">
+        El laboratorio cerrará en breve.
+      </div>
+      <div class="alert-modal-footer">
+        <button id="btnCloseAlertModal" class="btn-alert-ok">Enterado</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lockscreen.js"></script>
+</body>
+</html>

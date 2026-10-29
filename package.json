@@ -1,0 +1,21 @@
+{
+  "name": "ciber-control-system",
+  "version": "2.0.0",
+  "description": "Sistema de Control de Laboratorios y Ciber por MAC, Auditoría Web y Asistencia",
+  "private": true,
+  "scripts": {
+    "install:server": "cd server && npm install",
+    "install:client": "cd client && npm install",
+    "install:all": "npm run install:server && npm run install:client",
+    "server": "cd server && npm start",
+    "server:dev": "cd server && npm run dev",
+    "client": "cd client && npm start",
+    "test:client": "cd client && node ../test_phase2.js",
+    "test:phase3": "node test_phase3.js",
+    "test:phase4": "node test_phase4.js",
+    "simulate": "node simulator/testClients.js"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.3"
+  }
+}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>CIBER 2.0 - Sesión Activa</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="hud.css">
+</head>
+<body>
+
+  <!-- Barra flotante HUD -->
+  <div class="hud-bar">
+    <div class="hud-user">
+      <div class="hud-avatar">👨‍🎓</div>
+      <div class="hud-info">
+        <span class="hud-name" id="hudStudentName">Alumno en Sesión</span>
+        <span class="hud-control" id="hudControlNumber">No. Control: ---</span>
+      </div>
+    </div>
+
+    <div class="hud-timer-box">
+      <span class="timer-icon">⏱️</span>
+      <span class="timer-value" id="hudSessionTimer">00:00:00</span>
+    </div>
+
+    <button id="btnHudEndSession" class="btn-end-session" title="Terminar sesión y bloquear equipo">
+      <span>Cerrar Sesión</span>
+      <span class="lock-icon">🔒</span>
+    </button>
+  </div>
+
+  <script src="hud.js"></script>
+</body>
+</html>
