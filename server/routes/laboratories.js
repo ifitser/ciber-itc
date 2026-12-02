@@ -1,3 +1,4 @@
+const { withPresence, isOnline } = require('../sockets/presence');
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
@@ -6,7 +7,7 @@ const db = require('../config/db');
 router.get('/', async (req, res) => {
   try {
     const labs = await db.query('SELECT * FROM laboratorios ORDER BY id ASC');
-    const computers = await db.query('SELECT * FROM computadoras');
+    const computers = (await db.query('SELECT * FROM computadoras WHERE deleted_at IS NULL')).map(withPresence);
 
     const labsWithStats = labs.map(lab => {
       const pcs = computers.filter(c => c.laboratorio_id === lab.id);
@@ -34,7 +35,7 @@ router.get('/', async (req, res) => {
 router.get('/:id/computers', async (req, res) => {
   try {
     const labId = parseInt(req.params.id, 10);
-    const computers = await db.query('SELECT * FROM computadoras WHERE laboratorio_id = ? ORDER BY nombre_equipo ASC', [labId]);
+    const computers = (await db.query('SELECT * FROM computadoras WHERE deleted_at IS NULL AND laboratorio_id = ? ORDER BY nombre_equipo ASC', [labId])).map(withPresence);
     res.json({ success: true, data: computers });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -1,9 +1,10 @@
 const db = require('../config/db');
 
 // Mapa en memoria para rastrear sockets activos por MAC
-const activeSocketsByMac = new Map();
+const { activeSocketsByMac, initPresence } = require('./presence');
 
 function initSocketHandlers(io) {
+  initPresence(io);
   io.on('connection', (socket) => {
     console.log(`📡 Nueva conexión socket establecida: ${socket.id} (IP: ${socket.handshake.address})`);
 
@@ -12,22 +13,31 @@ function initSocketHandlers(io) {
       try {
         const { mac_address, hostname, ip_local, sistema_operativo, lab_id } = data || {};
 
-        if (!mac_address) {
+        if (typeof mac_address !== 'string' || !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac_address.trim())) {
           return socket.emit('client:error', { message: 'Dirección MAC obligatoria en handshake.' });
         }
 
         const cleanMac = mac_address.toUpperCase().trim();
+        if (socket.mac_address && socket.mac_address !== cleanMac) return socket.emit('client:error', { message: 'Esta conexión ya identifica otro equipo.' });
+        const previousId = activeSocketsByMac.get(cleanMac);
         socket.mac_address = cleanMac;
 
         // Unir socket a la sala de esta MAC específica
         socket.join(`pc:${cleanMac}`);
         activeSocketsByMac.set(cleanMac, socket.id);
+        if (previousId && previousId !== socket.id) io.sockets.sockets.get(previousId)?.disconnect(true);
 
         console.log(`💻 Cliente PC identificado por MAC: [${cleanMac}] (${hostname || 'PC'}) asignado a sala.`);
 
         // Buscar o registrar la computadora en la BD MySQL
         let pcs = await db.query('SELECT * FROM computadoras WHERE mac_address = ?', [cleanMac]);
         let pc;
+        if (pcs[0]?.deleted_at) {
+          activeSocketsByMac.delete(cleanMac);
+          socket.leave(`pc:${cleanMac}`);
+          socket.mac_address = null;
+          return socket.emit('client:error', { message: 'Este equipo fue eliminado del inventario. Contacta al administrador.' });
+        }
 
         if (pcs.length === 0) {
           // Registro dinámico de PC no reconocida
@@ -51,6 +61,10 @@ function initSocketHandlers(io) {
         // Verificar si la computadora tiene una sesión activa abierta
         const sessions = await db.query('SELECT * FROM sesiones_uso WHERE computadora_id = ? AND hora_fin IS NULL', [pc.id]);
         const hasActiveSession = sessions.length > 0;
+        if (!socket.connected || activeSocketsByMac.get(cleanMac) !== socket.id) return;
+        await db.query('UPDATE computadoras SET estado = ?, ultimo_ping = NOW() WHERE mac_address = ?', [hasActiveSession ? 'EN_USO' : 'BLOQUEADA', cleanMac]);
+        if (!socket.connected || activeSocketsByMac.get(cleanMac) !== socket.id) return;
+        socket.data.clientReady = true;
         let studentInfo = null;
 
         if (hasActiveSession) {
@@ -94,7 +108,7 @@ function initSocketHandlers(io) {
 
     // 2. Heartbeat periódico del cliente para mantener el socket vivo y registrar actividad
     socket.on('client:heartbeat', async (data) => {
-      const mac = (data && data.mac_address) || socket.mac_address;
+      const mac = socket.mac_address;
       if (mac) {
         try {
           await db.query('UPDATE computadoras SET ultimo_ping = NOW() WHERE mac_address = ?', [mac.toUpperCase()]);
@@ -112,16 +126,16 @@ function initSocketHandlers(io) {
 
     // 4. Desconexión
     socket.on('disconnect', async () => {
-      if (socket.mac_address) {
+      if (socket.mac_address && activeSocketsByMac.get(socket.mac_address) === socket.id) {
         const mac = socket.mac_address;
         activeSocketsByMac.delete(mac);
         console.log(`🔌 Cliente PC desconectado: [${mac}]`);
 
         try {
-          // Marcar como desconectada si no está en uso
-          const pcs = await db.query('SELECT * FROM computadoras WHERE mac_address = ?', [mac]);
-          if (pcs.length > 0 && pcs[0].estado !== 'EN_USO') {
-            await db.query('UPDATE computadoras SET estado = "DESCONECTADA" WHERE mac_address = ?', [mac]);
+          // La disponibilidad depende de la conexión, incluso si queda una sesión abierta.
+          // Una reconexión nueva no debe ser sobrescrita por una desconexión antigua.
+          if (!activeSocketsByMac.has(mac)) {
+            await db.query('UPDATE computadoras SET estado = ? WHERE mac_address = ?', ['DESCONECTADA', mac]);
           }
 
           io.emit('pc:disconnected', { mac_address: mac });

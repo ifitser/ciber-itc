@@ -1,3 +1,4 @@
+const { withPresence, isOnline } = require('../sockets/presence');
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
@@ -8,7 +9,7 @@ router.get('/sessions', async (req, res) => {
     const { numero_control, laboratorio_id, fecha, mac_address, fecha_inicio, fecha_fin, estado } = req.query;
 
     const sessions = await db.query('SELECT * FROM sesiones_uso ORDER BY hora_inicio DESC');
-    const computers = await db.query('SELECT * FROM computadoras');
+    const computers = (await db.query('SELECT * FROM computadoras')).map(withPresence);
     const students = await db.query('SELECT * FROM alumnos');
     const labs = await db.query('SELECT * FROM laboratorios');
 
@@ -78,7 +79,7 @@ router.get('/sessions', async (req, res) => {
 // Estadísticas globales analíticas para el Dashboard (Fase 4: KPIs avanzados)
 router.get('/stats', async (req, res) => {
   try {
-    const computers = await db.query('SELECT * FROM computadoras');
+    const computers = (await db.query('SELECT * FROM computadoras WHERE deleted_at IS NULL')).map(withPresence);
     const sessions = await db.query('SELECT * FROM sesiones_uso');
     const students = await db.query('SELECT * FROM alumnos');
     const labs = await db.query('SELECT * FROM laboratorios');
@@ -139,7 +140,7 @@ router.get('/export/csv', async (req, res) => {
   try {
     const { fecha_inicio, fecha_fin, laboratorio_id } = req.query;
     const sessions = await db.query('SELECT * FROM sesiones_uso ORDER BY hora_inicio DESC');
-    const computers = await db.query('SELECT * FROM computadoras');
+    const computers = (await db.query('SELECT * FROM computadoras')).map(withPresence);
     const students = await db.query('SELECT * FROM alumnos');
     const labs = await db.query('SELECT * FROM laboratorios');
 

@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, screen, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const io = require('socket.io-client');
+const io = require('./utils/phpTransport');
 const { getPhysicalMacAddress, normalizeMac } = require('./utils/macHelper');
 
 // 1. Cargar Configuración Base
@@ -45,9 +45,26 @@ let deviceInfo = null;
 let currentSession = null;
 let isLocked = true;
 let isConnected = false;
+let wallpaperData = null;
+let wallpaperRequest = 0;
+async function refreshWallpaper() {
+  const request = ++wallpaperRequest;
+  try {
+    const response = await fetch(`${config.serverUrl}/api/settings/wallpaper/image`, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return;
+    const type = response.headers.get('content-type')?.split(';')[0];
+    if (!['image/png', 'image/jpeg'].includes(type)) return;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 5 * 1024 * 1024 || request !== wallpaperRequest) return;
+    wallpaperData = `data:${type};base64,${bytes.toString('base64')}`;
+    fs.writeFileSync(path.join(app.getPath('userData'), 'wallpaper-cache.json'), JSON.stringify(wallpaperData));
+    if (lockWindow && !lockWindow.isDestroyed()) lockWindow.webContents.send('client:wallpaper', wallpaperData);
+  } catch (error) { console.warn('No se pudo actualizar el fondo:', error.message); }
+}
 
 // 3. Inicialización de la Aplicación
 app.whenReady().then(async () => {
+  try { const cached = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'wallpaper-cache.json'), 'utf8')); if (/^data:image\/(png|jpeg);base64,/.test(cached)) wallpaperData = cached; } catch {}
   // Obtener datos del hardware (filtrando adaptadores virtuales)
   deviceInfo = getPhysicalMacAddress(cliMacOverride);
   deviceInfo.hostname = os.hostname();
@@ -256,7 +273,7 @@ function createHudWindow() {
   }
 }
 
-// 7. WebSockets: Conexión con Servidor Central
+// 7. Conexión HTTP con el servidor PHP
 function initSocketConnection() {
   console.log(`🔌 Conectando con servidor en ${config.serverUrl}...`);
 
@@ -268,6 +285,7 @@ function initSocketConnection() {
   });
 
   socket.on('connect', () => {
+    refreshWallpaper();
     isConnected = true;
     console.log('✅ Conectado exitosamente al servidor central.');
     broadcastConnectionStatus(true);
@@ -287,6 +305,12 @@ function initSocketConnection() {
     console.warn('⚠️ Desconectado del servidor central.');
     broadcastConnectionStatus(false);
   });
+  socket.on('settings:wallpaper', () => refreshWallpaper());
+  socket.on('client:metadata', data => {
+    deviceInfo.labId = data.laboratorio_id;
+    deviceInfo.pcName = data.pc_name;
+    if (lockWindow && !lockWindow.isDestroyed()) lockWindow.webContents.send('client:metadata', data);
+  });
 
   socket.on('connect_error', (err) => {
     isConnected = false;
@@ -295,6 +319,9 @@ function initSocketConnection() {
 
   // Estado inicial enviado por el servidor
   socket.on('client:init_state', (data) => {
+    deviceInfo.labId = data.laboratorio_id;
+    deviceInfo.pcName = data.pc_name;
+    if (lockWindow && !lockWindow.isDestroyed()) lockWindow.webContents.send('client:metadata', data);
     console.log('📋 Estado inicial recibido del servidor:', data);
     if (data.locked) {
       applyLockState(true);
@@ -316,10 +343,7 @@ function initSocketConnection() {
         student: data.student,
         start_time: data.start_time || new Date()
       };
-      // Retraso suave para permitir animación en el lockscreen
-      setTimeout(() => {
-        applyLockState(false, currentSession);
-      }, 700);
+      applyLockState(false, currentSession);
     }
   });
 
@@ -388,6 +412,7 @@ function applyLockState(locked, sessionData = null) {
 
 // 9. Manejadores IPC
 ipcMain.handle('client:get_device_info', () => deviceInfo);
+ipcMain.handle('client:get_wallpaper', () => wallpaperData);
 
 ipcMain.handle('client:get_connection_status', () => ({
   connected: isConnected,
@@ -476,9 +501,12 @@ async function endActiveSession(motivo = 'USUARIO') {
   }
 }
 
-ipcMain.on('client:exit_app', () => {
+ipcMain.on('client:exit_app', async () => {
+  await socket?.disconnect();
   app.exit(0);
 });
+
+app.on('before-quit', () => socket?.disconnect());
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

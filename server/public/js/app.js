@@ -6,6 +6,7 @@
 const state = {
   activeTab: 'tab-computers',
   selectedLabFilter: 'all',
+  selectedPcStatus: 'all',
   selectedScheduleLab: 1,
   computers: [],
   laboratories: [],
@@ -67,6 +68,7 @@ function initSocket() {
 
     // Suscribirse al canal de administradores
     state.socket.emit('admin:subscribe');
+    loadInitialData();
   });
 
   state.socket.on('disconnect', () => {
@@ -410,6 +412,7 @@ function renderComputersGrid() {
   container.innerHTML = '';
 
   let list = state.computers;
+  if (state.selectedPcStatus !== 'all') list = list.filter(c => c.estado === state.selectedPcStatus);
   if (state.selectedLabFilter !== 'all') {
     const labId = parseInt(state.selectedLabFilter, 10);
     list = list.filter(c => c.laboratorio_id === labId);
@@ -474,19 +477,19 @@ function renderComputersGrid() {
     let actionButtons = '';
     if (pc.estado === 'EN_USO') {
       actionButtons = `
-        <button class="btn btn-warning btn-sm" onclick="handleLockPc('${pc.mac_address}')" title="Cerrar sesión forzosamente y bloquear pantalla">
+        <button class="btn btn-warning btn-sm" data-pc-action="lock" title="Cerrar sesión forzosamente y bloquear pantalla">
           <i data-lucide="lock"></i> Bloquear
         </button>
-        <button class="btn btn-secondary btn-sm" onclick="openSendMessageModal('${pc.mac_address}', '${pc.nombre_equipo}')" title="Enviar alerta a la pantalla">
+        <button class="btn btn-secondary btn-sm" data-pc-action="message" title="Enviar alerta a la pantalla">
           <i data-lucide="message-square"></i> Mensaje
         </button>
       `;
     } else {
       actionButtons = `
-        <button class="btn btn-success btn-sm" onclick="handleUnlockPc('${pc.mac_address}')" title="Desbloquear acceso remoto">
+        <button class="btn btn-success btn-sm" data-pc-action="unlock" title="Desbloquear acceso remoto">
           <i data-lucide="unlock"></i> Desbloquear
         </button>
-        <button class="btn btn-secondary btn-sm" onclick="openSendMessageModal('${pc.mac_address}', '${pc.nombre_equipo}')">
+        <button class="btn btn-secondary btn-sm" data-pc-action="message">
           <i data-lucide="message-square"></i> Mensaje
         </button>
       `;
@@ -515,6 +518,29 @@ function renderComputersGrid() {
       </div>
     `;
 
+    if (pc.estado === 'DESCONECTADA') card.querySelectorAll('[data-pc-action]').forEach(button => { button.disabled = true; button.title = 'El cliente está desconectado'; });
+    card.querySelector('[data-pc-action="lock"]')?.addEventListener('click', () => handleLockPc(pc.mac_address));
+    card.querySelector('[data-pc-action="unlock"]')?.addEventListener('click', () => handleUnlockPc(pc.mac_address));
+    card.querySelector('[data-pc-action="message"]')?.addEventListener('click', () => openSendMessageModal(pc.mac_address, pc.nombre_equipo));
+    const editButton = document.createElement('button');
+    editButton.className = 'btn btn-outline btn-sm'; editButton.textContent = 'Editar equipo';
+    editButton.addEventListener('click', () => handleEditRecord('computadoras', pc.id));
+    card.querySelector('.pc-actions').appendChild(editButton);
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'btn btn-outline btn-sm'; deleteButton.textContent = 'Eliminar equipo';
+    deleteButton.style.color = 'var(--danger)';
+    deleteButton.addEventListener('click', async () => {
+      if (!confirm(`¿Eliminar ${pc.nombre_equipo} (${pc.mac_address}) del inventario?\n\nEl historial se conservará. El cliente debe estar cerrado y no debe tener una sesión abierta.`)) return;
+      deleteButton.disabled = true;
+      try {
+        const response = await fetch(`/api/computers/${encodeURIComponent(pc.mac_address)}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!result.success) throw Error(result.message);
+        showToast(result.message, 'success');
+        await Promise.all([loadComputers(), loadLaboratories()]);
+      } catch (error) { showToast(error.message || 'No se pudo eliminar el equipo.', 'error'); deleteButton.disabled = false; }
+    });
+    card.querySelector('.pc-actions').appendChild(deleteButton);
     container.appendChild(card);
   });
 
@@ -694,24 +720,27 @@ function renderScheduleMatrix() {
 
     days.forEach(day => {
       // Buscar horario programado en este laboratorio, día y franja
-      const match = state.schedules.find(h => 
+      const matches = state.schedules.filter(h =>
         h.laboratorio_id === labId && 
         h.dia_semana === day.id && 
-        h.hora_inicio <= slot.start && 
-        h.hora_fin >= slot.end
+        h.hora_inicio < slot.end &&
+        h.hora_fin > slot.start
       );
 
-      if (match) {
-        html += `
-          <td>
+      if (matches.length) {
+        html += `<td>` + matches.map(match => `
+
             <div class="schedule-cell-card">
               <button class="schedule-delete-btn" onclick="handleDeleteSchedule(${match.id})" title="Eliminar horario">&times;</button>
+              <button type="button" class="btn btn-outline btn-sm schedule-edit" onclick="handleEditRecord('horarios', ${match.id})">Editar</button>
+              <button type="button" class="btn btn-primary btn-sm schedule-attendance" onclick="openScheduleAttendance(${match.id})">Tomar asistencia</button>
               <span class="schedule-cell-subject">${escapeHtml(match.materia_nombre)}</span>
               <span class="schedule-cell-teacher">${escapeHtml(match.profesor_nombre)}</span>
+              <span class="schedule-cell-group">${match.hora_inicio.slice(0,5)}–${match.hora_fin.slice(0,5)}</span>
               <span class="schedule-cell-group">Grupo: ${escapeHtml(match.grupo || 'A')}</span>
             </div>
-          </td>
-        `;
+
+        `).join('') + `</td>`;
       } else {
         html += `
           <td>
@@ -1068,6 +1097,9 @@ function loadDirectory() {
         </div>
         <span class="badge">${a.activo ? 'Activo' : 'Inactivo'}</span>
       `;
+      const edit = document.createElement('button'); edit.className = 'btn btn-outline btn-sm'; edit.textContent = 'Editar';
+      edit.addEventListener('click', () => handleEditRecord('alumnos', a.numero_control));
+      div.appendChild(edit);
       alList.appendChild(div);
     });
 
@@ -1085,7 +1117,10 @@ function loadDirectory() {
           </div>
           <button class="btn btn-outline btn-sm" onclick="handleDeleteTeacher(${p.id})" title="Eliminar profesor" style="padding: 0.2rem 0.5rem; font-size: 0.75rem; color: var(--danger); border-color: rgba(239,68,68,0.3);">&times;</button>
         `;
-        prList.appendChild(div);
+        const edit = document.createElement('button'); edit.className = 'btn btn-outline btn-sm'; edit.textContent = 'Editar';
+      edit.addEventListener('click', () => handleEditRecord('profesores', p.id));
+      div.appendChild(edit);
+      prList.appendChild(div);
       });
     }
 
@@ -1103,7 +1138,10 @@ function loadDirectory() {
           </div>
           <button class="btn btn-outline btn-sm" onclick="handleDeleteSubject(${m.id})" title="Eliminar materia" style="padding: 0.2rem 0.5rem; font-size: 0.75rem; color: var(--danger); border-color: rgba(239,68,68,0.3);">&times;</button>
         `;
-        subList.appendChild(div);
+        const edit = document.createElement('button'); edit.className = 'btn btn-outline btn-sm'; edit.textContent = 'Editar';
+      edit.addEventListener('click', () => handleEditRecord('materias', m.id));
+      div.appendChild(edit);
+      subList.appendChild(div);
       });
     }
   });

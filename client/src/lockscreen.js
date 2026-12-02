@@ -63,6 +63,16 @@ function playAlertChime() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  window.ciberClient?.onMetadataChanged(data => {
+    document.getElementById('deviceHostLabel').textContent = `${data.pc_name} (Lab ${data.laboratorio_id})`;
+  });
+  const applyWallpaper = data => {
+    if (typeof data === 'string' && /^data:image\/(png|jpeg);base64,/.test(data)) document.querySelector('.wallpaper-bg').style.backgroundImage = `url("${data}")`;
+  };
+  if (window.ciberClient) {
+    window.ciberClient.onWallpaperChanged(applyWallpaper);
+    applyWallpaper(await window.ciberClient.getWallpaper());
+  }
   initClock();
   await loadDeviceInfo();
   await initConnectionMonitoring();
@@ -88,7 +98,7 @@ async function loadDeviceInfo() {
       const info = await window.ciberClient.getDeviceInfo();
       if (info) {
         document.getElementById('deviceMacLabel').textContent = `MAC: ${info.mac}`;
-        document.getElementById('deviceHostLabel').textContent = `${info.hostname || 'PC'} (Lab ${info.labId || 1})`;
+        document.getElementById('deviceHostLabel').textContent = `${info.pcName || info.hostname || 'PC'} (Lab ${info.labId || 1})`;
       }
     } catch (e) {
       console.warn('Error leyendo device info:', e);

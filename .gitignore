@@ -7,3 +7,8 @@ data/
 backups/
 *.log
 *.sqlite*
+
+.runtime/
+vendor/
+server-php/.env
+dist/

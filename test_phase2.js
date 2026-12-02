@@ -118,6 +118,7 @@ async function runTests() {
 
   console.log('\n════════════════════════════════════════════════════════');
   console.log(`🏁 RESULTADO: ${passed} pruebas exitosas, ${failed} fallos.`);
+  if (failed) process.exitCode = 1;
   console.log('════════════════════════════════════════════════════════\n');
 }
 

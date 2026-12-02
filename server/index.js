@@ -34,6 +34,9 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Rutas de API REST
+app.use('/api/edit', require('./routes/editing').router);
+app.use('/api/directory', require('./routes/directoryFiles'));
+app.use('/api/settings', require('./routes/settings'));
 app.use('/api/laboratorios', require('./routes/laboratories'));
 app.use('/api/computers', require('./routes/computers'));
 app.use('/api/auth', require('./routes/auth'));
@@ -48,7 +51,7 @@ app.get('/api/health', (req, res) => {
     status: 'online',
     system: 'CIBER 2.0 - Control de Laboratorios por MAC',
     version: '2.0.0',
-    database: db.isFallback() ? 'Memoria Local (Configurar MySQL en .env)' : 'MySQL Conectado',
+    database: db.getDriver(),
     timestamp: new Date()
   });
 });
@@ -68,6 +71,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 async function bootstrap() {
   try {
     await db.initDatabase();
+    // Ninguna conexión de una ejecución anterior sigue viva tras reiniciar el servidor.
+    await db.query('UPDATE computadoras SET estado = ?', ['DESCONECTADA']);
 
     server.listen(PORT, HOST, () => {
       console.log(`
@@ -77,13 +82,15 @@ async function bootstrap() {
   ║  📡 Servidor Web Activo en:     http://localhost:${PORT}               ║
   ║  🌐 Portal Web & Admin Local:   http://localhost:${PORT}               ║
   ║  🔌 Socket.io Handshake:        ws://localhost:${PORT}                 ║
-  ║  💾 Base de Datos:              ${db.isFallback() ? 'Memoria Resiliente (Listo p/ MySQL)' : 'MySQL Activo'}            ║
+  ║  💾 Base de Datos:              ${db.getDriver()}            ║
   ║  🏫 6 Laboratorios Configurados: (08:00 a 22:00 hrs)                  ║
   ╚═══════════════════════════════════════════════════════════════════════╝
       `);
     });
   } catch (error) {
-    console.error('❌ Error fatal al iniciar el servidor:', error);
+    console.error('❌ Error fatal al iniciar el servidor:', error.message);
+    await db.close();
+    process.exitCode = 1;
   }
 }
 

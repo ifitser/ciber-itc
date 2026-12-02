@@ -52,83 +52,14 @@ router.get('/', async (req, res) => {
 // Agregar nuevo horario a un laboratorio (ej. de 8 a 10)
 router.post('/', async (req, res) => {
   try {
-    const { laboratorio_id, profesor_id, materia_id, dia_semana, hora_inicio, hora_fin, grupo } = req.body;
-    const io = req.app.get('io');
-
-    if (!laboratorio_id || !profesor_id || !materia_id || !dia_semana || !hora_inicio || !hora_fin) {
-      return res.status(400).json({
-        success: false,
-        message: 'Todos los campos son obligatorios: laboratorio, profesor, materia, día, hora inicio y fin.'
-      });
-    }
-
-    // 1. Validar conflicto de horario en el mismo laboratorio (fórmula universal de traslape)
-    const existingInLab = await db.query(
-      'SELECT * FROM horarios WHERE laboratorio_id = ? AND dia_semana = ?',
-      [parseInt(laboratorio_id, 10), parseInt(dia_semana, 10)]
-    );
-
-    const hasLabConflict = existingInLab.some(h => {
-      const hStart = h.hora_inicio.slice(0, 5);
-      const hEnd = h.hora_fin.slice(0, 5);
-      const newStart = hora_inicio.slice(0, 5);
-      const newEnd = hora_fin.slice(0, 5);
-      return (newStart < hEnd && newEnd > hStart);
+    const id = await db.transaction(async () => {
+      const values = await require('./editing').scheduleValues(req.body);
+      const result = await db.query('INSERT INTO horarios (' + Object.keys(values).join(',') + ') VALUES (' + Object.keys(values).map(() => '?').join(',') + ')', Object.values(values));
+      return result.insertId;
     });
-
-    if (hasLabConflict) {
-      return res.status(409).json({
-        success: false,
-        message: 'Existe un traslape de horario en este laboratorio para el día y horas seleccionadas.'
-      });
-    }
-
-    // 2. Validar conflicto de disponibilidad del docente (no puede estar en 2 laboratorios a la vez)
-    const daySchedules = await db.query(
-      'SELECT * FROM horarios WHERE dia_semana = ?',
-      [parseInt(dia_semana, 10)]
-    );
-    const labs = await db.query('SELECT * FROM laboratorios');
-
-    const teacherConflict = daySchedules.find(h => {
-      if (h.profesor_id !== parseInt(profesor_id, 10)) return false;
-      const hStart = h.hora_inicio.slice(0, 5);
-      const hEnd = h.hora_fin.slice(0, 5);
-      const newStart = hora_inicio.slice(0, 5);
-      const newEnd = hora_fin.slice(0, 5);
-      return (newStart < hEnd && newEnd > hStart);
-    });
-
-    if (teacherConflict) {
-      const conflictLab = labs.find(l => l.id === teacherConflict.laboratorio_id);
-      const labName = conflictLab ? conflictLab.nombre : `Laboratorio ${teacherConflict.laboratorio_id}`;
-      return res.status(409).json({
-        success: false,
-        message: `El profesor ya tiene asignada una clase en ${labName} en el horario de ${teacherConflict.hora_inicio.slice(0, 5)} a ${teacherConflict.hora_fin.slice(0, 5)} hrs.`
-      });
-    }
-
-    const result = await db.query(
-      'INSERT INTO horarios (laboratorio_id, profesor_id, materia_id, dia_semana, hora_inicio, hora_fin, grupo) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [
-        parseInt(laboratorio_id, 10),
-        parseInt(profesor_id, 10),
-        parseInt(materia_id, 10),
-        parseInt(dia_semana, 10),
-        hora_inicio,
-        hora_fin,
-        grupo || 'A'
-      ]
-    );
-
-    if (io) {
-      io.emit('schedule:updated', { action: 'CREATED', id: result.insertId });
-    }
-
-    res.json({ success: true, message: 'Horario programado exitosamente.', id: result.insertId });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+    req.app.get('io')?.emit('schedule:updated', { action: 'CREATED', id });
+    res.json({ success: true, message: 'Horario programado exitosamente.', id });
+  } catch (error) { res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'No se pudo guardar el horario.' }); }
 });
 
 // Eliminar un horario

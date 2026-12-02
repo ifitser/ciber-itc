@@ -24,6 +24,7 @@ router.post('/start', async (req, res) => {
 
     // 2. Obtener Computadora por MAC
     let pcs = await db.query('SELECT * FROM computadoras WHERE mac_address = ?', [cleanMac]);
+    if (pcs[0]?.deleted_at) return res.status(409).json({ success: false, message: 'Este equipo fue eliminado del inventario.' });
     if (!pcs || pcs.length === 0) {
       // Auto-registrar si es nueva
       await db.query(
@@ -35,7 +36,7 @@ router.post('/start', async (req, res) => {
     const pc = pcs[0];
 
     // 3. Cerrar cualquier sesión pendiente previa en esta PC
-    await db.query('UPDATE sesiones_uso SET hora_fin = NOW(), motivo_fin = "DESCONEXION" WHERE computadora_id = ? AND hora_fin IS NULL', [pc.id]);
+    await db.query('UPDATE sesiones_uso SET hora_fin = NOW(), motivo_fin = ? WHERE computadora_id = ? AND hora_fin IS NULL', ['DESCONEXION', pc.id]);
 
     // 4. Crear nueva sesión de uso
     const result = await db.query(

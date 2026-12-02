@@ -1,24 +1,25 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const schoolDate = require('../utils/schoolDate');
+function invalid(message, status = 400) { const error = new Error(message); error.status = status; throw error; }
+async function classForDate(id, date) {
+  const day = schoolDate.dateDay(date);
+  if (!Number.isSafeInteger(Number(id)) || Number(id) < 1) invalid('Horario inválido.');
+  const rows = await db.query('SELECT * FROM horarios WHERE id = ?' + (db.getDriver() === 'mysql' ? ' FOR UPDATE' : ''), [Number(id)]);
+  if (!rows.length) invalid('El horario ya no existe.', 404);
+  if (rows[0].dia_semana !== day) invalid('La fecha debe corresponder al día de esta clase.');
+  return rows[0];
+}
 
 // Obtener las clases programadas para hoy o fecha seleccionada con estatus de asistencia y estadísticas
 router.get('/today', async (req, res) => {
   try {
     const { fecha, dia_semana, laboratorio_id } = req.query;
 
-    let targetDate = new Date();
-    if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-      // Ajustar fecha UTC a local evitando desfaces
-      const parts = fecha.split('-');
-      targetDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    }
-
-    // Día de la semana (1=Lunes, 2=Martes ... 6=Sábado, 7=Domingo)
-    let dayOfWeek = dia_semana ? parseInt(dia_semana, 10) : targetDate.getDay();
-    if (dayOfWeek === 0) dayOfWeek = 7; // Domingo
-
-    const dateStr = targetDate.toISOString().split('T')[0];
+    const dateStr = fecha || schoolDate.today();
+    const calendarDay = schoolDate.dateDay(dateStr);
+    const dayOfWeek = dia_semana ? Number(dia_semana) : calendarDay;
 
     // Consultar horarios para este día de la semana
     let sqlHorarios = 'SELECT * FROM horarios WHERE dia_semana = ?';
@@ -36,11 +37,8 @@ router.get('/today', async (req, res) => {
     const asistencias = await db.query('SELECT * FROM asistencias WHERE fecha = ?', [dateStr]);
 
     // Hora actual para determinar si está en curso
-    const now = new Date();
-    const isToday = dateStr === now.toISOString().split('T')[0];
-    const currentHours = String(now.getHours()).padStart(2, '0');
-    const currentMinutes = String(now.getMinutes()).padStart(2, '0');
-    const currentTimeStr = `${currentHours}:${currentMinutes}:00`;
+    const isToday = dateStr === schoolDate.today();
+    const currentTimeStr = schoolDate.time();
 
     const result = horarios.map(h => {
       const lab = labs.find(l => l.id === h.laboratorio_id);
@@ -108,74 +106,47 @@ router.get('/today', async (req, res) => {
 });
 
 // Marcar o actualizar la asistencia de un profesor (desde Admin Local o Web)
+router.get('/record', async (req, res) => {
+  try {
+    schoolDate.dateDay(req.query.fecha);
+    const data = await db.transaction(async () => {
+      await classForDate(req.query.horario_id, req.query.fecha);
+      const rows = await db.query('SELECT * FROM asistencias WHERE horario_id = ? AND fecha = ?', [Number(req.query.horario_id), req.query.fecha]);
+      return rows[0] || null;
+    });
+    res.json({ success: true, data });
+  } catch (error) { res.status(error.status || 400).json({ success: false, message: error.message }); }
+});
+
 router.post('/mark', async (req, res) => {
   try {
-    const { horario_id, profesor_id, estado, observaciones, origen_registro, fecha } = req.body;
-    const io = req.app.get('io');
-
-    if (!horario_id || !profesor_id || !estado) {
-      return res.status(400).json({
-        success: false,
-        message: 'horario_id, profesor_id y estado (PRESENTE, RETARDO, FALTA, JUSTIFICADO) son requeridos.'
-      });
-    }
-
-    const todayStr = fecha || new Date().toISOString().split('T')[0];
-    const nowTimeStr = new Date().toTimeString().split(' ')[0];
-
-    // Verificar si ya existe registro para este horario en la fecha seleccionada
-    const existing = await db.query(
-      'SELECT id FROM asistencias WHERE horario_id = ? AND fecha = ?',
-      [parseInt(horario_id, 10), todayStr]
-    );
-
-    let asistenciaId;
-    if (existing && existing.length > 0) {
-      asistenciaId = existing[0].id;
-      await db.query(
-        'UPDATE asistencias SET estado = ?, observaciones = ?, origen_registro = ?, hora_registro = ? WHERE id = ?',
-        [estado, observaciones || '', origen_registro || 'ADMIN_LOCAL', nowTimeStr, asistenciaId]
-      );
-    } else {
-      const insertResult = await db.query(
-        'INSERT INTO asistencias (horario_id, profesor_id, fecha, hora_registro, estado, observaciones, origen_registro) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [
-          parseInt(horario_id, 10),
-          parseInt(profesor_id, 10),
-          todayStr,
-          nowTimeStr,
-          estado,
-          observaciones || '',
-          origen_registro || 'ADMIN_LOCAL'
-        ]
-      );
-      asistenciaId = insertResult.insertId;
-    }
-
-    // Sincronizar en tiempo real con todos los clientes Web y Admin conectados
-    const payload = {
-      id: asistenciaId,
-      horario_id: parseInt(horario_id, 10),
-      profesor_id: parseInt(profesor_id, 10),
-      fecha: todayStr,
-      hora_registro: nowTimeStr,
-      estado,
-      observaciones: observaciones || '',
-      origen_registro: origen_registro || 'ADMIN_LOCAL'
-    };
-
-    if (io) {
-      io.emit('attendance:updated', payload);
-    }
-
-    res.json({
-      success: true,
-      message: `Asistencia registrada como "${estado}" correctamente.`,
-      data: payload
+    const { horario_id, profesor_id, estado } = req.body;
+    const fecha = req.body.fecha || schoolDate.today();
+    schoolDate.dateDay(fecha);
+    const observaciones = req.body.observaciones ?? '';
+    const origen = req.body.origen_registro || 'WEB';
+    if (!['PRESENTE', 'RETARDO', 'FALTA', 'JUSTIFICADO'].includes(estado)) invalid('Selecciona un estado de asistencia válido.');
+    if (!['WEB', 'ADMIN_LOCAL'].includes(origen)) invalid('Origen de asistencia inválido.');
+    if (typeof observaciones !== 'string' || observaciones.length > 2000) invalid('Las observaciones deben tener como máximo 2000 caracteres.');
+    const payload = await db.transaction(async () => {
+      const horario = await classForDate(horario_id, fecha);
+      if (horario.profesor_id !== Number(profesor_id)) invalid('El docente no corresponde a esta clase. Actualiza el horario.');
+      const existing = await db.query('SELECT * FROM asistencias WHERE horario_id = ? AND fecha = ?', [horario.id, fecha]);
+      const hora = schoolDate.time();
+      let id;
+      if (existing.length) {
+        if (existing[0].profesor_id !== horario.profesor_id) invalid('La asistencia existente corresponde a otro docente. Revisa el historial antes de modificarla.', 409);
+        id = existing[0].id;
+        await db.query('UPDATE asistencias SET estado = ?, observaciones = ?, origen_registro = ?, hora_registro = ? WHERE id = ?', [estado, observaciones, origen, hora, id]);
+      } else {
+        const result = await db.query('INSERT INTO asistencias (horario_id, profesor_id, fecha, hora_registro, estado, observaciones, origen_registro) VALUES (?, ?, ?, ?, ?, ?, ?)', [horario.id, horario.profesor_id, fecha, hora, estado, observaciones, origen]);
+        id = result.insertId;
+      }
+      return { id, horario_id: horario.id, profesor_id: horario.profesor_id, fecha, hora_registro: hora, estado, observaciones, origen_registro: origen };
     });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+    req.app.get('io')?.emit('attendance:updated', payload);
+    res.json({ success: true, message: 'Asistencia guardada.', data: payload });
+  } catch (error) { res.status(error.status || 400).json({ success: false, message: error.message }); }
 });
 
 // Historial de asistencias con filtros

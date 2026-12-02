@@ -1,7 +1,14 @@
 -- Esquema MySQL para Sistema de Control de Laboratorios CIBER 2.0
 
+
+
 CREATE DATABASE IF NOT EXISTS ciber_control CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE ciber_control;
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key VARCHAR(100) PRIMARY KEY,
+    setting_value LONGTEXT NOT NULL
+) ENGINE=InnoDB;
 
 -- 1. Laboratorios (6 Laboratorios requeridos)
 CREATE TABLE IF NOT EXISTS laboratorios (
@@ -17,12 +24,13 @@ CREATE TABLE IF NOT EXISTS computadoras (
     id INT AUTO_INCREMENT PRIMARY KEY,
     mac_address VARCHAR(17) NOT NULL UNIQUE,
     nombre_equipo VARCHAR(50) NOT NULL,
+    deleted_at TIMESTAMP NULL DEFAULT NULL,
     laboratorio_id INT NOT NULL,
     ip_local VARCHAR(45) DEFAULT '127.0.0.1',
     sistema_operativo VARCHAR(50) DEFAULT 'Windows',
     estado ENUM('BLOQUEADA', 'EN_USO', 'DESCONECTADA') DEFAULT 'BLOQUEADA',
     ultimo_ping TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (laboratorio_id) REFERENCES laboratorios(id) ON DELETE CASCADE,
+    FOREIGN KEY (laboratorio_id) REFERENCES laboratorios(id) ON DELETE RESTRICT,
     INDEX idx_mac (mac_address),
     INDEX idx_lab (laboratorio_id)
 ) ENGINE=InnoDB;
@@ -46,9 +54,9 @@ CREATE TABLE IF NOT EXISTS sesiones_uso (
     hora_inicio TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     hora_fin TIMESTAMP NULL,
     duracion_minutos INT DEFAULT 0,
-    motivo_fin ENUM('USUARIO', 'ADMIN_FORZADO', 'DESCONEXION', 'TIEMPO_AGOTADO') DEFAULT 'USUARIO',
-    FOREIGN KEY (computadora_id) REFERENCES computadoras(id) ON DELETE CASCADE,
-    FOREIGN KEY (numero_control) REFERENCES alumnos(numero_control) ON DELETE CASCADE,
+    motivo_fin ENUM('USUARIO', 'ADMIN_FORZADO', 'DESCONEXION', 'TIEMPO_AGOTADO', 'CIERRE_MASIVO') DEFAULT 'USUARIO',
+    FOREIGN KEY (computadora_id) REFERENCES computadoras(id) ON DELETE RESTRICT,
+    FOREIGN KEY (numero_control) REFERENCES alumnos(numero_control) ON DELETE RESTRICT,
     INDEX idx_sesion_fecha (hora_inicio),
     INDEX idx_sesion_alumno (numero_control),
     INDEX idx_sesion_pc (computadora_id)
@@ -83,9 +91,9 @@ CREATE TABLE IF NOT EXISTS horarios (
     hora_inicio TIME NOT NULL,
     hora_fin TIME NOT NULL,
     grupo VARCHAR(20) DEFAULT 'A',
-    FOREIGN KEY (laboratorio_id) REFERENCES laboratorios(id) ON DELETE CASCADE,
-    FOREIGN KEY (profesor_id) REFERENCES profesores(id) ON DELETE CASCADE,
-    FOREIGN KEY (materia_id) REFERENCES materias(id) ON DELETE CASCADE,
+    FOREIGN KEY (laboratorio_id) REFERENCES laboratorios(id) ON DELETE RESTRICT,
+    FOREIGN KEY (profesor_id) REFERENCES profesores(id) ON DELETE RESTRICT,
+    FOREIGN KEY (materia_id) REFERENCES materias(id) ON DELETE RESTRICT,
     INDEX idx_horario_lab (laboratorio_id, dia_semana)
 ) ENGINE=InnoDB;
 
@@ -100,8 +108,8 @@ CREATE TABLE IF NOT EXISTS asistencias (
     observaciones TEXT,
     origen_registro ENUM('ADMIN_LOCAL', 'WEB') DEFAULT 'ADMIN_LOCAL',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (horario_id) REFERENCES horarios(id) ON DELETE CASCADE,
-    FOREIGN KEY (profesor_id) REFERENCES profesores(id) ON DELETE CASCADE,
+    FOREIGN KEY (horario_id) REFERENCES horarios(id) ON DELETE RESTRICT,
+    FOREIGN KEY (profesor_id) REFERENCES profesores(id) ON DELETE RESTRICT,
     UNIQUE KEY uk_asistencia_dia (horario_id, fecha),
     INDEX idx_asist_fecha (fecha)
 ) ENGINE=InnoDB;

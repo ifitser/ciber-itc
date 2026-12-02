@@ -1,4 +1,4 @@
-const io = require('socket.io-client');
+const io = require('../client/utils/phpTransport');
 
 const SERVER_URL = process.env.SERVER_URL || 'http://localhost:3000';
 

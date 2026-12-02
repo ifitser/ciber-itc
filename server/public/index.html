@@ -93,28 +93,28 @@
         
         <!-- Métricas Rápidas -->
         <div class="metrics-grid">
-          <div class="metric-card">
+          <div class="metric-card selected-status" role="button" tabindex="0" aria-pressed="true" data-pc-status="all">
             <div class="metric-icon icon-blue"><i data-lucide="monitor"></i></div>
             <div class="metric-info">
               <span class="metric-label">Total de Equipos</span>
               <h2 class="metric-value" id="statTotalPcs">0</h2>
             </div>
           </div>
-          <div class="metric-card">
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="EN_USO">
             <div class="metric-icon icon-green"><i data-lucide="play-circle"></i></div>
             <div class="metric-info">
               <span class="metric-label">En Uso (Alumnos)</span>
               <h2 class="metric-value" id="statInUsePcs">0</h2>
             </div>
           </div>
-          <div class="metric-card">
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="BLOQUEADA">
             <div class="metric-icon icon-yellow"><i data-lucide="lock"></i></div>
             <div class="metric-info">
               <span class="metric-label">Bloqueadas (Listas)</span>
               <h2 class="metric-value" id="statLockedPcs">0</h2>
             </div>
           </div>
-          <div class="metric-card">
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="DESCONECTADA">
             <div class="metric-icon icon-gray"><i data-lucide="power-off"></i></div>
             <div class="metric-info">
               <span class="metric-label">Desconectadas</span>
@@ -382,7 +382,13 @@
       <!-- TAB 5: DIRECTORIO (ALUMNOS Y PROFESORES)                                  -->
       <!-- ========================================================================= -->
       <section class="tab-pane" id="tab-directory">
-        <div class="directory-split">
+        <div class="wallpaper-settings">
+<div><h3>Fondo de la pantalla de bloqueo</h3><p class="text-muted">PNG o JPEG, máximo 5 MB. Se actualiza en los clientes conectados y se guarda para próximas conexiones.</p>
+<label class="btn btn-secondary btn-sm">Seleccionar imagen<input id="wallpaperFile" type="file" accept="image/png,image/jpeg" hidden></label>
+<button id="saveWallpaper" class="btn btn-primary btn-sm" disabled>Guardar fondo</button>
+<p id="wallpaperResult" role="status" aria-live="polite"></p></div>
+<img id="wallpaperPreview" src="/api/settings/wallpaper/image" alt="Vista previa del fondo de bloqueo"></div>
+<div class="directory-split">
           <!-- Columna Alumnos -->
           <div class="directory-col">
             <div class="section-header">
@@ -394,7 +400,16 @@
                 <i data-lucide="user-plus"></i> Nuevo Alumno
               </button>
             </div>
-            <div class="directory-list" id="studentsDirectoryList">
+            <div class="directory-file-actions" data-directory="alumnos">
+<button class="btn btn-secondary btn-sm" data-export="csv">Exportar CSV</button>
+<button class="btn btn-secondary btn-sm" data-export="xlsx">Exportar Excel</button>
+<button class="btn btn-primary btn-sm" data-import>Importar CSV / Excel</button>
+<a class="btn btn-outline btn-sm" href="/api/directory/alumnos/export?format=xlsx&template=1">Plantilla Excel</a>
+<input type="file" accept=".csv,.xlsx" hidden data-file>
+<p class="text-muted">Hasta 5 MB / 10,000 filas. Se omiten los identificadores existentes.</p>
+<pre data-result role="status" aria-live="polite" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre>
+</div>
+<div class="directory-list" id="studentsDirectoryList">
               <!-- Lista de alumnos -->
             </div>
           </div>
@@ -410,7 +425,16 @@
                 <i data-lucide="user-plus"></i> Nuevo Profesor
               </button>
             </div>
-            <div class="directory-list" id="teachersDirectoryList">
+            <div class="directory-file-actions" data-directory="profesores">
+<button class="btn btn-secondary btn-sm" data-export="csv">Exportar CSV</button>
+<button class="btn btn-secondary btn-sm" data-export="xlsx">Exportar Excel</button>
+<button class="btn btn-primary btn-sm" data-import>Importar CSV / Excel</button>
+<a class="btn btn-outline btn-sm" href="/api/directory/profesores/export?format=xlsx&template=1">Plantilla Excel</a>
+<input type="file" accept=".csv,.xlsx" hidden data-file>
+<p class="text-muted">Hasta 5 MB / 10,000 filas. Se omiten los identificadores existentes.</p>
+<pre data-result role="status" aria-live="polite" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre>
+</div>
+<div class="directory-list" id="teachersDirectoryList">
               <!-- Lista de profesores -->
             </div>
           </div>
@@ -745,10 +769,35 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="modalEditRecord" role="dialog" aria-modal="true" aria-labelledby="editRecordTitle">
+    <form class="modal-dialog" id="editRecordForm">
+      <div class="modal-header"><h3 id="editRecordTitle">Editar registro</h3><button type="button" class="modal-close" data-close="modalEditRecord" aria-label="Cerrar edición">&times;</button></div>
+      <div class="modal-body" id="editRecordFields"></div>
+      <div class="modal-body" style="padding-top:0"><p id="editRecordError" role="alert"></p></div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close="modalEditRecord">Cancelar</button><button type="submit" class="btn btn-primary" id="saveEditRecord">Guardar cambios</button></div>
+    </form>
+  </div>
+  <div class="modal-backdrop" id="modalScheduleAttendance" role="dialog" aria-modal="true" aria-labelledby="scheduleAttendanceTitle">
+    <form class="modal-dialog" id="scheduleAttendanceForm">
+      <div class="modal-header"><h3 id="scheduleAttendanceTitle">Tomar asistencia docente</h3><button type="button" class="modal-close" data-close="modalScheduleAttendance" aria-label="Cerrar asistencia">&times;</button></div>
+      <div class="modal-body">
+        <p id="scheduleAttendanceDetails"></p>
+        <div class="form-group"><label for="scheduleAttendanceDate">Fecha de la clase</label><input id="scheduleAttendanceDate" type="date" class="custom-input" required><small class="text-muted">Se propone el día de esta clase en la semana actual. Puedes elegir otra semana.</small></div>
+        <p id="scheduleAttendanceCurrent" role="status" aria-live="polite"></p>
+        <div class="form-group"><label for="scheduleAttendanceStatus">Asistencia</label><select id="scheduleAttendanceStatus" class="custom-select" required><option value="">Selecciona un estado</option><option value="PRESENTE">Presente</option><option value="RETARDO">Retardo</option><option value="FALTA">Falta</option><option value="JUSTIFICADO">Justificado</option></select></div>
+        <div class="form-group"><label for="scheduleAttendanceNotes">Observaciones</label><textarea id="scheduleAttendanceNotes" class="custom-textarea" rows="3" maxlength="2000"></textarea></div>
+        <p id="scheduleAttendanceError" role="alert" style="color:var(--danger)"></p>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close="modalScheduleAttendance">Cancelar</button><button type="submit" class="btn btn-primary" id="saveScheduleAttendance" disabled>Guardar asistencia</button></div>
+    </form>
+  </div>
   <!-- Notificaciones Toasts flotantes -->
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Script de la aplicación -->
   <script src="/js/app.js"></script>
+<script src="/js/directory-files.js"></script>
+<script src="/js/editing.js"></script>
+<script src="/js/schedule-attendance.js"></script>
 </body>
 </html>

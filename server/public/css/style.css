@@ -1434,3 +1434,15 @@ body {
   background: rgba(0, 210, 255, 0.1);
   border-color: var(--primary);
 }
+
+.directory-file-actions { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px; }
+.directory-file-actions p,.directory-file-actions pre { width:100%;font-size:.8rem; }
+.wallpaper-settings {display:flex;gap:24px;align-items:center;justify-content:space-between;padding:20px;margin-bottom:24px;border:1px solid var(--border-color);border-radius:16px;}
+.wallpaper-settings img {width:240px;max-height:150px;object-fit:contain;background:#fff;border-radius:8px;}
+@media(max-width:700px){.wallpaper-settings{flex-direction:column;align-items:flex-start}}
+
+.metric-card[role="button"]{cursor:pointer}.metric-card.selected-status{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary)}.metric-card[role="button"]:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+.dir-item{gap:10px}.dir-item>div:first-child{flex:1;min-width:0}.pc-actions{flex-wrap:wrap}.schedule-edit{margin-bottom:8px}.schedule-cell-card+.schedule-cell-card{margin-top:8px}
+#modalEditRecord .modal-dialog{max-height:90vh;overflow:auto}#editRecordError{color:var(--danger)}
+
+.schedule-attendance{margin-bottom:10px}#modalScheduleAttendance .modal-dialog{max-height:90vh;overflow:auto}#scheduleAttendanceDetails{white-space:pre-line;line-height:1.5}

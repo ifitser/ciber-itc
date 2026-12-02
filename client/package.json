@@ -1,6 +1,6 @@
 {
   "name": "ciber-control-client",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Cliente Kiosk multiplataforma para bloqueo y desbloqueo de computadoras por MAC y No. Control",
   "main": "main.js",
   "scripts": {
@@ -8,9 +8,7 @@
     "kiosk": "node node_modules/electron/cli.js . --kiosk",
     "dev": "node node_modules/electron/cli.js . --dev"
   },
-  "dependencies": {
-    "socket.io-client": "^4.8.1"
-  },
+  "dependencies": {},
   "devDependencies": {
     "electron": "^34.2.0"
   }

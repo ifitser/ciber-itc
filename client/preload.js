@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ciberClient', {
+  onMetadataChanged: callback => ipcRenderer.on('client:metadata', (event, data) => callback(data)),
+  getWallpaper: () => ipcRenderer.invoke('client:get_wallpaper'),
+  onWallpaperChanged: callback => ipcRenderer.on('client:wallpaper', (event, data) => callback(data)),
   // Obtener datos del equipo (MAC, IP, Hostname)
   getDeviceInfo: () => ipcRenderer.invoke('client:get_device_info'),
 

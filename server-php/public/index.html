@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIBER 2.0 - Sistema de Control de Laboratorios, Auditoría y Asistencia</title>
+  <meta name="description" content="Sistema integral para control y bloqueo de computadoras por MAC y Número de Control, auditoría web y pase de lista de profesores para 6 laboratorios.">
+  
+  <!-- Tipografía moderna Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Iconos Lucide (vía CDN) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Transporte de notificaciones HTTP para PHP -->
+  <script src="/js/php-events.js"></script>
+
+  <!-- Estilos principales -->
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="theme-dark">
+
+  <!-- Fondo dinámico con partículas / gradiente -->
+  <div class="bg-ambient"></div>
+
+  <!-- Contenedor Principal de la App -->
+  <div class="app-container">
+    
+    <!-- Barra Superior / Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-logo-icon">
+          <i data-lucide="shield-check"></i>
+        </div>
+        <div class="brand-text">
+          <h1>CIBER <span>2.0</span></h1>
+          <p class="brand-sub">Control de 6 Laboratorios por MAC &middot; Auditoría &middot; Asistencia</p>
+        </div>
+      </div>
+
+      <!-- Barra de Estado en Tiempo Real -->
+      <div class="header-status-bar">
+        <div class="status-indicator live" id="serverStatusBadge">
+          <span class="status-dot"></span>
+          <span class="status-label" id="serverStatusText">Conectando...</span>
+        </div>
+        <div class="live-clock" id="liveClock">00:00:00</div>
+        <button class="btn btn-outline btn-sm" id="btnRefreshAll" title="Sincronizar datos">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Barra de Navegación Principal -->
+    <nav class="app-navbar">
+      <button class="nav-tab active" data-tab="tab-computers" id="tabNavComputers">
+        <i data-lucide="monitor"></i>
+        <span>Control de Equipos</span>
+        <span class="badge" id="badgeTotalPcs">0</span>
+      </button>
+
+      <button class="nav-tab" data-tab="tab-schedules" id="tabNavSchedules">
+        <i data-lucide="calendar"></i>
+        <span>Horarios (6 Labs 08:00 - 22:00)</span>
+      </button>
+
+      <button class="nav-tab" data-tab="tab-attendance" id="tabNavAttendance">
+        <i data-lucide="clipboard-check"></i>
+        <span>Asistencia Docente</span>
+        <span class="badge badge-accent" id="badgeTodayClasses">0 hoy</span>
+      </button>
+
+      <button class="nav-tab" data-tab="tab-audit" id="tabNavAudit">
+        <i data-lucide="history"></i>
+        <span>Auditoría de Sesiones</span>
+      </button>
+
+      <button class="nav-tab" data-tab="tab-directory" id="tabNavDirectory">
+        <i data-lucide="users"></i>
+        <span>Alumnos y Maestros</span>
+      </button>
+    </nav>
+
+    <!-- Contenido Dinámico de las Vistas -->
+    <main class="app-main">
+
+      <!-- ========================================================================= -->
+      <!-- TAB 1: CONTROL DE EQUIPOS EN VIVO (POR MAC Y LABORATORIOS)                -->
+      <!-- ========================================================================= -->
+      <section class="tab-pane active" id="tab-computers">
+        
+        <!-- Métricas Rápidas -->
+        <div class="metrics-grid">
+          <div class="metric-card selected-status" role="button" tabindex="0" aria-pressed="true" data-pc-status="all">
+            <div class="metric-icon icon-blue"><i data-lucide="monitor"></i></div>
+            <div class="metric-info">
+              <span class="metric-label">Total de Equipos</span>
+              <h2 class="metric-value" id="statTotalPcs">0</h2>
+            </div>
+          </div>
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="EN_USO">
+            <div class="metric-icon icon-green"><i data-lucide="play-circle"></i></div>
+            <div class="metric-info">
+              <span class="metric-label">En Uso (Alumnos)</span>
+              <h2 class="metric-value" id="statInUsePcs">0</h2>
+            </div>
+          </div>
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="BLOQUEADA">
+            <div class="metric-icon icon-yellow"><i data-lucide="lock"></i></div>
+            <div class="metric-info">
+              <span class="metric-label">Bloqueadas (Listas)</span>
+              <h2 class="metric-value" id="statLockedPcs">0</h2>
+            </div>
+          </div>
+          <div class="metric-card" role="button" tabindex="0" aria-pressed="false" data-pc-status="DESCONECTADA">
+            <div class="metric-icon icon-gray"><i data-lucide="power-off"></i></div>
+            <div class="metric-info">
+              <span class="metric-label">Desconectadas</span>
+              <h2 class="metric-value" id="statOfflinePcs">0</h2>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filtros por Laboratorio (1 al 6) y Acciones Masivas -->
+        <div class="view-controls">
+          <div class="lab-filters" id="labPillFilters">
+            <button class="pill-btn active" data-lab="all">Todos los Labs</button>
+            <button class="pill-btn" data-lab="1">Lab 1 (Redes)</button>
+            <button class="pill-btn" data-lab="2">Lab 2 (Software)</button>
+            <button class="pill-btn" data-lab="3">Lab 3 (Bases Datos)</button>
+            <button class="pill-btn" data-lab="4">Lab 4 (IA / IoT)</button>
+            <button class="pill-btn" data-lab="5">Lab 5 (Ciberseguridad)</button>
+            <button class="pill-btn" data-lab="6">Lab 6 (Sistemas)</button>
+          </div>
+
+          <div class="quick-actions">
+            <button class="btn btn-primary btn-sm" id="btnSimulateStudentLogin" title="Probar inicio de sesión de alumno">
+              <i data-lucide="log-in"></i> Simular Acceso Alumno
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnRegisterNewPc">
+              <i data-lucide="plus-circle"></i> Nueva PC por MAC
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Búsqueda y Acciones Masivas (Fase 4) -->
+        <div class="batch-toolbar">
+          <div class="pc-search-box">
+            <i data-lucide="search"></i>
+            <input type="text" id="pcSearchInput" placeholder="Buscar equipo por nombre o MAC física..." autocomplete="off">
+          </div>
+          <div class="batch-actions">
+            <button class="btn btn-warning btn-sm" id="btnBatchLockLab" title="Bloquear todas las PCs del laboratorio seleccionado">
+              <i data-lucide="lock"></i> Bloquear Laboratorio
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnBatchMessageLab" title="Enviar mensaje a todas las PCs del laboratorio seleccionado">
+              <i data-lucide="megaphone"></i> Mensaje Masivo
+            </button>
+          </div>
+        </div>
+
+        <!-- Cuadrícula de Computadoras en Vivo -->
+        <div class="computers-grid" id="computersGridContainer">
+          <!-- Las tarjetas de PC se renderizan dinámicamente -->
+        </div>
+      </section>
+
+      <!-- ========================================================================= -->
+      <!-- TAB 2: GESTIÓN DE HORARIOS (6 LABORATORIOS, 08:00 A 22:00)                -->
+      <!-- ========================================================================= -->
+      <section class="tab-pane" id="tab-schedules">
+        <div class="section-header">
+          <div>
+            <h2>Programación de Horarios de Laboratorios</h2>
+            <p class="text-muted">Horarios asignados por Laboratorio (1 al 6) de 08:00 a 22:00 hrs.</p>
+          </div>
+          <button class="btn btn-primary" id="btnOpenAddScheduleModal">
+            <i data-lucide="plus"></i> Asignar Nuevo Horario
+          </button>
+        </div>
+
+        <!-- Selector de Laboratorio para el Horario -->
+        <div class="schedule-subnav">
+          <div class="lab-tabs" id="scheduleLabTabs">
+            <button class="tab-btn active" data-scheduletab="1">Laboratorio 1</button>
+            <button class="tab-btn" data-scheduletab="2">Laboratorio 2</button>
+            <button class="tab-btn" data-scheduletab="3">Laboratorio 3</button>
+            <button class="tab-btn" data-scheduletab="4">Laboratorio 4</button>
+            <button class="tab-btn" data-scheduletab="5">Laboratorio 5</button>
+            <button class="tab-btn" data-scheduletab="6">Laboratorio 6</button>
+          </div>
+        </div>
+
+        <!-- Matriz Semanal de Horarios (Lunes a Sábado, Bloques 8:00 a 22:00) -->
+        <div class="schedule-matrix-container">
+          <div class="schedule-matrix" id="scheduleMatrix">
+            <!-- Renderizado dinámico de la cuadrícula de horas y días -->
+          </div>
+        </div>
+        <div class="matrix-legend">
+          <span class="legend-item"><i data-lucide="mouse-pointer-click"></i> Haz clic en cualquier bloque <strong>Libre</strong> para asignar una materia en ese día y horario.</span>
+        </div>
+      </section>
+
+      <!-- ========================================================================= -->
+      <!-- TAB 3: PASE DE LISTA Y ASISTENCIA DOCENTE                                 -->
+      <!-- ========================================================================= -->
+      <section class="tab-pane" id="tab-attendance">
+        <div class="section-header">
+          <div>
+            <h2>Pase de Lista y Asistencia de Profesores</h2>
+            <p class="text-muted" id="attendanceDateSubtitle">Cargando fecha actual...</p>
+          </div>
+          <div class="header-actions">
+            <span class="live-sync-tag"><i data-lucide="zap"></i> Sincronizado en tiempo real (Admin & Web)</span>
+          </div>
+        </div>
+
+        <!-- Resumen de Métricas de Asistencia -->
+        <div class="attendance-metrics-grid">
+          <div class="att-metric-card">
+            <span class="att-metric-label">Clases Programadas</span>
+            <span class="att-metric-num" id="attStatTotal">0</span>
+          </div>
+          <div class="att-metric-card border-success">
+            <span class="att-metric-label">Presentes</span>
+            <span class="att-metric-num text-success" id="attStatPresentes">0</span>
+          </div>
+          <div class="att-metric-card border-warning">
+            <span class="att-metric-label">Con Retardo</span>
+            <span class="att-metric-num text-warning" id="attStatRetardos">0</span>
+          </div>
+          <div class="att-metric-card border-danger">
+            <span class="att-metric-label">Faltas</span>
+            <span class="att-metric-num text-danger" id="attStatFaltas">0</span>
+          </div>
+          <div class="att-metric-card border-accent">
+            <span class="att-metric-label">En Curso</span>
+            <span class="att-metric-num text-accent" id="attStatEnCurso">0</span>
+          </div>
+          <div class="att-metric-card">
+            <span class="att-metric-label">Pendientes</span>
+            <span class="att-metric-num text-muted" id="attStatPendientes">0</span>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros de Fecha y Laboratorio para Asistencia -->
+        <div class="attendance-filter-bar">
+          <div class="filter-group">
+            <label for="attFilterDate"><i data-lucide="calendar"></i> Fecha:</label>
+            <input type="date" id="attFilterDate" class="custom-input">
+          </div>
+          <div class="filter-group">
+            <label for="attFilterLab"><i data-lucide="layout"></i> Laboratorio:</label>
+            <select id="attFilterLab" class="custom-select">
+              <option value="all">Todos los Laboratorios (1 al 6)</option>
+              <option value="1">Laboratorio 1</option>
+              <option value="2">Laboratorio 2</option>
+              <option value="3">Laboratorio 3</option>
+              <option value="4">Laboratorio 4</option>
+              <option value="5">Laboratorio 5</option>
+              <option value="6">Laboratorio 6</option>
+            </select>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btnTodayAttendance"><i data-lucide="clock"></i> Ir a Hoy</button>
+        </div>
+
+        <!-- Listado de Clases Programadas para Hoy -->
+        <div class="attendance-cards-list" id="todayAttendanceList">
+          <!-- Tarjetas de asistencia se inyectan dinámicamente -->
+        </div>
+      </section>
+
+      <!-- ========================================================================= -->
+      <!-- TAB 4: AUDITORÍA DE SESIONES Y REPORTES                                    -->
+      <!-- ========================================================================= -->
+      <section class="tab-pane" id="tab-audit">
+        <div class="section-header">
+          <div>
+            <h2>Auditoría de Uso de Computadoras</h2>
+            <p class="text-muted">Registro histórico de alumnos que usaron los equipos, horas de inicio, fin y duración.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-outline btn-sm" id="btnExportCsv">
+              <i data-lucide="download"></i> Exportar Sesiones CSV
+            </button>
+            <button class="btn btn-outline btn-sm" id="btnExportAttendanceCsv" style="margin-left: 0.5rem;">
+              <i data-lucide="clipboard-list"></i> Exportar Asistencia CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs Analíticos de Auditoría (Fase 4) -->
+        <div class="audit-kpi-grid" id="auditKpiGrid">
+          <div class="audit-kpi-card">
+            <div class="kpi-icon icon-blue"><i data-lucide="layers"></i></div>
+            <div class="kpi-info">
+              <span class="kpi-label">Sesiones Totales</span>
+              <span class="kpi-value" id="kpiTotalSesiones">—</span>
+            </div>
+          </div>
+          <div class="audit-kpi-card">
+            <div class="kpi-icon icon-green"><i data-lucide="clock"></i></div>
+            <div class="kpi-info">
+              <span class="kpi-label">Horas de Cómputo</span>
+              <span class="kpi-value" id="kpiHorasTotales">—</span>
+            </div>
+          </div>
+          <div class="audit-kpi-card">
+            <div class="kpi-icon icon-purple"><i data-lucide="users"></i></div>
+            <div class="kpi-info">
+              <span class="kpi-label">Alumnos Atendidos</span>
+              <span class="kpi-value" id="kpiAlumnosUnicos">—</span>
+            </div>
+          </div>
+          <div class="audit-kpi-card">
+            <div class="kpi-icon icon-yellow"><i data-lucide="timer"></i></div>
+            <div class="kpi-info">
+              <span class="kpi-label">Promedio Sesión</span>
+              <span class="kpi-value" id="kpiPromedioSesion">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros de Auditoría (Fase 4: rango de fechas + estado) -->
+        <div class="audit-filter-bar audit-filter-bar-v2">
+          <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="text" id="auditSearchControl" placeholder="Buscar por No. de Control o nombre...">
+          </div>
+          <select id="auditFilterLab" class="custom-select">
+            <option value="">Todos los Laboratorios</option>
+            <option value="1">Lab 1 (Redes)</option>
+            <option value="2">Lab 2 (Software)</option>
+            <option value="3">Lab 3 (Bases Datos)</option>
+            <option value="4">Lab 4 (IA / IoT)</option>
+            <option value="5">Lab 5 (Ciberseguridad)</option>
+            <option value="6">Lab 6 (Sistemas)</option>
+          </select>
+          <div class="date-range-group">
+            <span class="date-range-label"><i data-lucide="calendar"></i> Desde:</span>
+            <input type="date" id="auditFilterDateStart" class="custom-input">
+          </div>
+          <div class="date-range-group">
+            <span class="date-range-label">Hasta:</span>
+            <input type="date" id="auditFilterDateEnd" class="custom-input">
+          </div>
+          <select id="auditFilterEstado" class="custom-select">
+            <option value="">Todas las sesiones</option>
+            <option value="en_curso">🟢 En Curso</option>
+            <option value="finalizadas">✅ Finalizadas</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" id="btnResetAuditFilters">Limpiar Filtros</button>
+        </div>
+
+        <!-- Tabla de Auditoría -->
+        <div class="table-container">
+          <table class="data-table" id="auditTable">
+            <thead>
+              <tr>
+                <th>No. Control</th>
+                <th>Alumno</th>
+                <th>Carrera</th>
+                <th>Laboratorio</th>
+                <th>Equipo / MAC</th>
+                <th>Hora Inicio</th>
+                <th>Hora Fin</th>
+                <th>Duración</th>
+                <th>Estatus</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+              <!-- Registros inyectados dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================================= -->
+      <!-- TAB 5: DIRECTORIO (ALUMNOS Y PROFESORES)                                  -->
+      <!-- ========================================================================= -->
+      <section class="tab-pane" id="tab-directory">
+        <div class="wallpaper-settings">
+<div><h3>Fondo de la pantalla de bloqueo</h3><p class="text-muted">PNG o JPEG, máximo 5 MB. Se actualiza en los clientes conectados y se guarda para próximas conexiones.</p>
+<label class="btn btn-secondary btn-sm">Seleccionar imagen<input id="wallpaperFile" type="file" accept="image/png,image/jpeg" hidden></label>
+<button id="saveWallpaper" class="btn btn-primary btn-sm" disabled>Guardar fondo</button>
+<p id="wallpaperResult" role="status" aria-live="polite"></p></div>
+<img id="wallpaperPreview" src="/api/settings/wallpaper/image" alt="Vista previa del fondo de bloqueo"></div>
+<div class="directory-split">
+          <!-- Columna Alumnos -->
+          <div class="directory-col">
+            <div class="section-header">
+              <div>
+                <h3>Alumnos Registrados</h3>
+                <p class="text-muted">Acceso por Número de Control</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnOpenNewStudentModal">
+                <i data-lucide="user-plus"></i> Nuevo Alumno
+              </button>
+            </div>
+            <div class="directory-file-actions" data-directory="alumnos">
+<button class="btn btn-secondary btn-sm" data-export="csv">Exportar CSV</button>
+<button class="btn btn-secondary btn-sm" data-export="xlsx">Exportar Excel</button>
+<button class="btn btn-primary btn-sm" data-import>Importar CSV / Excel</button>
+<a class="btn btn-outline btn-sm" href="/api/directory/alumnos/export?format=xlsx&template=1">Plantilla Excel</a>
+<input type="file" accept=".csv,.xlsx" hidden data-file>
+<p class="text-muted">Hasta 5 MB / 10,000 filas. Se omiten los identificadores existentes.</p>
+<pre data-result role="status" aria-live="polite" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre>
+</div>
+<div class="directory-list" id="studentsDirectoryList">
+              <!-- Lista de alumnos -->
+            </div>
+          </div>
+
+          <!-- Columna Profesores -->
+          <div class="directory-col">
+            <div class="section-header">
+              <div>
+                <h3>Plantilla Docente</h3>
+                <p class="text-muted">Profesores de los 6 Laboratorios</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnOpenNewTeacherModal">
+                <i data-lucide="user-plus"></i> Nuevo Profesor
+              </button>
+            </div>
+            <div class="directory-file-actions" data-directory="profesores">
+<button class="btn btn-secondary btn-sm" data-export="csv">Exportar CSV</button>
+<button class="btn btn-secondary btn-sm" data-export="xlsx">Exportar Excel</button>
+<button class="btn btn-primary btn-sm" data-import>Importar CSV / Excel</button>
+<a class="btn btn-outline btn-sm" href="/api/directory/profesores/export?format=xlsx&template=1">Plantilla Excel</a>
+<input type="file" accept=".csv,.xlsx" hidden data-file>
+<p class="text-muted">Hasta 5 MB / 10,000 filas. Se omiten los identificadores existentes.</p>
+<pre data-result role="status" aria-live="polite" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre>
+</div>
+<div class="directory-list" id="teachersDirectoryList">
+              <!-- Lista de profesores -->
+            </div>
+          </div>
+
+          <!-- Columna Materias -->
+          <div class="directory-col">
+            <div class="section-header">
+              <div>
+                <h3>Catálogo de Asignaturas</h3>
+                <p class="text-muted">Materias y Créditos de Laboratorio</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnOpenNewSubjectModal">
+                <i data-lucide="book-open"></i> Nueva Materia
+              </button>
+            </div>
+            <div class="directory-list" id="subjectsDirectoryList">
+              <!-- Lista de materias -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODALES DE INTERACCIÓN                                                     -->
+  <!-- ========================================================================= -->
+
+  <!-- Modal: Simular Desbloqueo de Alumno por No. Control -->
+  <div class="modal-backdrop" id="modalStudentLogin">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="key-round"></i> Iniciar Sesión de Alumno</h3>
+        <button class="modal-close" data-close="modalStudentLogin">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted mb-3">Introduce el Número de Control para desbloquear una computadora y empezar a contabilizar el tiempo de uso.</p>
+        <div class="form-group">
+          <label for="loginTargetMac">Computadora (por MAC y Laboratorio):</label>
+          <select id="loginTargetMac" class="custom-select"></select>
+        </div>
+        <div class="form-group">
+          <label for="loginControlNumber">Número de Control del Alumno:</label>
+          <input type="text" id="loginControlNumber" class="custom-input" placeholder="ej. 21210001" autocomplete="off">
+          <small class="text-muted">Ejemplos de prueba: 21210001, 21210002, 22210015, 23210034</small>
+        </div>
+        <div id="loginFeedback" class="alert-feedback hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalStudentLogin">Cancelar</button>
+        <button class="btn btn-success" id="btnSubmitStudentLogin">
+          <i data-lucide="unlock"></i> Validar y Desbloquear
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Asignar Nuevo Horario -->
+  <div class="modal-backdrop" id="modalAddSchedule">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="calendar-plus"></i> Asignar Horario a Laboratorio</h3>
+        <button class="modal-close" data-close="modalAddSchedule">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="schedLab">Laboratorio (1 al 6):</label>
+            <select id="schedLab" class="custom-select">
+              <option value="1">Laboratorio 1 (Redes)</option>
+              <option value="2">Laboratorio 2 (Software)</option>
+              <option value="3">Laboratorio 3 (Bases Datos)</option>
+              <option value="4">Laboratorio 4 (IA / IoT)</option>
+              <option value="5">Laboratorio 5 (Ciberseguridad)</option>
+              <option value="6">Laboratorio 6 (Sistemas)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="schedDay">Día de la Semana:</label>
+            <select id="schedDay" class="custom-select">
+              <option value="1">Lunes</option>
+              <option value="2">Martes</option>
+              <option value="3">Miércoles</option>
+              <option value="4">Jueves</option>
+              <option value="5">Viernes</option>
+              <option value="6">Sábado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="schedStart">Hora Inicio:</label>
+            <select id="schedStart" class="custom-select">
+              <option value="08:00:00" selected>08:00 hrs</option>
+              <option value="09:00:00">09:00 hrs</option>
+              <option value="10:00:00">10:00 hrs</option>
+              <option value="11:00:00">11:00 hrs</option>
+              <option value="12:00:00">12:00 hrs</option>
+              <option value="13:00:00">13:00 hrs</option>
+              <option value="14:00:00">14:00 hrs</option>
+              <option value="15:00:00">15:00 hrs</option>
+              <option value="16:00:00">16:00 hrs</option>
+              <option value="17:00:00">17:00 hrs</option>
+              <option value="18:00:00">18:00 hrs</option>
+              <option value="19:00:00">19:00 hrs</option>
+              <option value="20:00:00">20:00 hrs</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="schedEnd">Hora Fin:</label>
+            <select id="schedEnd" class="custom-select">
+              <option value="10:00:00" selected>10:00 hrs</option>
+              <option value="11:00:00">11:00 hrs</option>
+              <option value="12:00:00">12:00 hrs</option>
+              <option value="13:00:00">13:00 hrs</option>
+              <option value="14:00:00">14:00 hrs</option>
+              <option value="15:00:00">15:00 hrs</option>
+              <option value="16:00:00">16:00 hrs</option>
+              <option value="17:00:00">17:00 hrs</option>
+              <option value="18:00:00">18:00 hrs</option>
+              <option value="19:00:00">19:00 hrs</option>
+              <option value="20:00:00">20:00 hrs</option>
+              <option value="21:00:00">21:00 hrs</option>
+              <option value="22:00:00">22:00 hrs</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="schedSubject">Materia:</label>
+          <select id="schedSubject" class="custom-select"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="schedTeacher">Profesor Asignado:</label>
+          <select id="schedTeacher" class="custom-select"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="schedGroup">Grupo / Salón:</label>
+          <input type="text" id="schedGroup" class="custom-input" value="A">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalAddSchedule">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveSchedule">Guardar Horario</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Enviar Mensaje a PC (individual) -->
+  <div class="modal-backdrop" id="modalSendMessage">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="message-square"></i> Enviar Mensaje a Computadora</h3>
+        <button class="modal-close" data-close="modalSendMessage">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted" id="msgTargetPcLabel">Destino: LAB-PC</p>
+        <input type="hidden" id="msgTargetMac">
+        <div class="form-group">
+          <label for="msgContent">Mensaje Emergente:</label>
+          <textarea id="msgContent" class="custom-textarea" rows="3" placeholder="ej. El laboratorio cerrará en 15 minutos, por favor guarda tu trabajo."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalSendMessage">Cancelar</button>
+        <button class="btn btn-primary" id="btnSendRealMessage">Enviar Mensaje</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Mensaje Masivo a Laboratorio (Fase 4) -->
+  <div class="modal-backdrop" id="modalBatchMessage">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="megaphone"></i> Mensaje Masivo a Laboratorio</h3>
+        <button class="modal-close" data-close="modalBatchMessage">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">Transmite un mensaje de alerta emergente a <strong>todas las pantallas</strong> del laboratorio seleccionado o de todos los laboratorios.</p>
+        <div class="form-group">
+          <label for="batchMsgLab">Laboratorio Destino:</label>
+          <select id="batchMsgLab" class="custom-select">
+            <option value="">📡 Todos los Laboratorios (Global)</option>
+            <option value="1">Laboratorio 1 (Redes)</option>
+            <option value="2">Laboratorio 2 (Software)</option>
+            <option value="3">Laboratorio 3 (Bases Datos)</option>
+            <option value="4">Laboratorio 4 (IA / IoT)</option>
+            <option value="5">Laboratorio 5 (Ciberseguridad)</option>
+            <option value="6">Laboratorio 6 (Sistemas)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="batchMsgContent">Mensaje de Alerta:</label>
+          <textarea id="batchMsgContent" class="custom-textarea" rows="3" placeholder="ej. El laboratorio cerrará en 10 minutos. Por favor termina tu sesión."></textarea>
+        </div>
+        <div class="batch-msg-presets">
+          <span style="font-size: 0.8rem; color: var(--text-muted);">Mensajes rápidos:</span>
+          <button class="btn btn-outline btn-xs" onclick="setBatchPreset('⚠️ El laboratorio cerrará en 10 minutos. Por favor guarda tu trabajo.')">Cierre en 10 min</button>
+          <button class="btn btn-outline btn-xs" onclick="setBatchPreset('🔧 Mantenimiento programado. Por favor finaliza tu sesión.')">Mantenimiento</button>
+          <button class="btn btn-outline btn-xs" onclick="setBatchPreset('📢 Aviso del administrador: Hay actividad académica en puerta. Finaliza tu sesión.')">Actividad académica</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalBatchMessage">Cancelar</button>
+        <button class="btn btn-primary" id="btnSendBatchMessage">
+          <i data-lucide="send"></i> Enviar a Todas las PCs
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Nueva PC por MAC -->
+  <div class="modal-backdrop" id="modalRegisterPc">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="plus-circle"></i> Registrar Nueva Computadora por MAC</h3>
+        <button class="modal-close" data-close="modalRegisterPc">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newPcMac">Dirección MAC física:</label>
+          <input type="text" id="newPcMac" class="custom-input" placeholder="AA:BB:CC:DD:EE:FF" maxlength="17">
+        </div>
+        <div class="form-group">
+          <label for="newPcName">Nombre del Equipo:</label>
+          <input type="text" id="newPcName" class="custom-input" placeholder="ej. LAB1-PC05">
+        </div>
+        <div class="form-group">
+          <label for="newPcLab">Laboratorio:</label>
+          <select id="newPcLab" class="custom-select">
+            <option value="1">Laboratorio 1</option>
+            <option value="2">Laboratorio 2</option>
+            <option value="3">Laboratorio 3</option>
+            <option value="4">Laboratorio 4</option>
+            <option value="5">Laboratorio 5</option>
+            <option value="6">Laboratorio 6</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalRegisterPc">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveNewPc">Registrar Computadora</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Alumno -->
+  <div class="modal-backdrop" id="modalNewStudent">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="user-plus"></i> Registrar Alumno</h3>
+        <button class="modal-close" data-close="modalNewStudent">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newStudentNoControl">Número de Control:</label>
+          <input type="text" id="newStudentNoControl" class="custom-input" placeholder="ej. 24210088">
+        </div>
+        <div class="form-group">
+          <label for="newStudentName">Nombre Completo:</label>
+          <input type="text" id="newStudentName" class="custom-input" placeholder="ej. Juan Carlos Pérez">
+        </div>
+        <div class="form-group">
+          <label for="newStudentCareer">Carrera:</label>
+          <input type="text" id="newStudentCareer" class="custom-input" value="Ingeniería en Sistemas Computacionales">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalNewStudent">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveStudent">Guardar Alumno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Profesor -->
+  <div class="modal-backdrop" id="modalNewTeacher">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="user-check"></i> Registrar Profesor</h3>
+        <button class="modal-close" data-close="modalNewTeacher">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newTeacherClave">Clave de Empleado:</label>
+          <input type="text" id="newTeacherClave" class="custom-input" placeholder="ej. DOC-107">
+        </div>
+        <div class="form-group">
+          <label for="newTeacherName">Nombre Completo:</label>
+          <input type="text" id="newTeacherName" class="custom-input" placeholder="ej. Mtro. Fernando Morales">
+        </div>
+        <div class="form-group">
+          <label for="newTeacherEmail">Correo Institucional:</label>
+          <input type="email" id="newTeacherEmail" class="custom-input" placeholder="docente@universidad.edu.mx">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalNewTeacher">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveTeacher">Guardar Profesor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Materia -->
+  <div class="modal-backdrop" id="modalNewSubject">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i data-lucide="book-plus"></i> Registrar Nueva Asignatura</h3>
+        <button class="modal-close" data-close="modalNewSubject">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newSubjectClave">Clave de la Materia:</label>
+          <input type="text" id="newSubjectClave" class="custom-input" placeholder="ej. ISC-801">
+        </div>
+        <div class="form-group">
+          <label for="newSubjectName">Nombre de la Materia:</label>
+          <input type="text" id="newSubjectName" class="custom-input" placeholder="ej. Taller de Ciberseguridad Avanzada">
+        </div>
+        <div class="form-group">
+          <label for="newSubjectCredits">Créditos SATCA:</label>
+          <input type="number" id="newSubjectCredits" class="custom-input" value="5" min="1" max="10">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modalNewSubject">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveSubject">Guardar Materia</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalEditRecord" role="dialog" aria-modal="true" aria-labelledby="editRecordTitle">
+    <form class="modal-dialog" id="editRecordForm">
+      <div class="modal-header"><h3 id="editRecordTitle">Editar registro</h3><button type="button" class="modal-close" data-close="modalEditRecord" aria-label="Cerrar edición">&times;</button></div>
+      <div class="modal-body" id="editRecordFields"></div>
+      <div class="modal-body" style="padding-top:0"><p id="editRecordError" role="alert"></p></div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close="modalEditRecord">Cancelar</button><button type="submit" class="btn btn-primary" id="saveEditRecord">Guardar cambios</button></div>
+    </form>
+  </div>
+  <div class="modal-backdrop" id="modalScheduleAttendance" role="dialog" aria-modal="true" aria-labelledby="scheduleAttendanceTitle">
+    <form class="modal-dialog" id="scheduleAttendanceForm">
+      <div class="modal-header"><h3 id="scheduleAttendanceTitle">Tomar asistencia docente</h3><button type="button" class="modal-close" data-close="modalScheduleAttendance" aria-label="Cerrar asistencia">&times;</button></div>
+      <div class="modal-body">
+        <p id="scheduleAttendanceDetails"></p>
+        <div class="form-group"><label for="scheduleAttendanceDate">Fecha de la clase</label><input id="scheduleAttendanceDate" type="date" class="custom-input" required><small class="text-muted">Se propone el día de esta clase en la semana actual. Puedes elegir otra semana.</small></div>
+        <p id="scheduleAttendanceCurrent" role="status" aria-live="polite"></p>
+        <div class="form-group"><label for="scheduleAttendanceStatus">Asistencia</label><select id="scheduleAttendanceStatus" class="custom-select" required><option value="">Selecciona un estado</option><option value="PRESENTE">Presente</option><option value="RETARDO">Retardo</option><option value="FALTA">Falta</option><option value="JUSTIFICADO">Justificado</option></select></div>
+        <div class="form-group"><label for="scheduleAttendanceNotes">Observaciones</label><textarea id="scheduleAttendanceNotes" class="custom-textarea" rows="3" maxlength="2000"></textarea></div>
+        <p id="scheduleAttendanceError" role="alert" style="color:var(--danger)"></p>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close="modalScheduleAttendance">Cancelar</button><button type="submit" class="btn btn-primary" id="saveScheduleAttendance" disabled>Guardar asistencia</button></div>
+    </form>
+  </div>
+  <!-- Notificaciones Toasts flotantes -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Script de la aplicación -->
+  <script src="/js/app.js"></script>
+<script src="/js/directory-files.js"></script>
+<script src="/js/editing.js"></script>
+<script src="/js/schedule-attendance.js"></script>
+</body>
+</html>

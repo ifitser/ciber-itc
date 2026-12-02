@@ -168,7 +168,7 @@ async function runPhase3Tests() {
       profesor_id: testHorario.profesor_id,
       estado: 'PRESENTE',
       observaciones: 'Prueba automatizada Fase 3',
-      origen_registro: 'TEST_SUITE'
+      origen_registro: 'WEB'
     })
   });
   const dataMarkPresent = await resMarkPresent.json();
@@ -187,7 +187,7 @@ async function runPhase3Tests() {
       profesor_id: testHorario.profesor_id,
       estado: 'RETARDO',
       observaciones: 'Cambio de estado verificado',
-      origen_registro: 'TEST_SUITE'
+      origen_registro: 'WEB'
     })
   });
   const dataMarkRetardo = await resMarkRetardo.json();
